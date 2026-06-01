@@ -1,0 +1,15 @@
+{
+  "name": "urban-food",
+  "version": "1.0.0",
+  "description": "Urban Food — Marketplace de comida de rua",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.106.2",
+    "mercadopago": "^3.0.0"
+  }
+}

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UrbanFood — Comida de rua perto de você</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Leaflet CSS — sem integrity para evitar bloqueio por hash incorreto -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Leaflet JS — carregado antes de script.js para garantir que L esteja definido -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar" id="navbar">
+  <a class="navbar-brand" href="#" onclick="navigate('home'); return false;">
+    <div class="logo-sq">UF</div>
+    <span class="logo-text">UrbanFood</span>
+  </a>
+  <div class="navbar-center" id="navbar-mode-badge"></div>
+  <div class="navbar-right" id="navbar-right"></div>
+</nav>
+
+<!-- TOAST -->
+<div id="toast-wrap"></div>
+
+<!-- MODAL: adicionar / editar produto -->
+<div class="modal-overlay" id="modal-produto" style="display:none">
+  <div class="modal-box">
+    <div class="modal-hd"><h3 id="mp-titulo">Produto</h3><button class="btn-icon" onclick="fecharModal('modal-produto')">✕</button></div>
+    <div class="form-group"><label>Nome *</label><input id="mp-nome" class="input" type="text" placeholder="Ex: Cachorro Quente" /></div>
+    <div class="form-group"><label>Descrição</label><textarea id="mp-desc" class="input textarea" placeholder="Ingredientes..."></textarea></div>
+    <div class="form-group"><label>Preço (R$) *</label><input id="mp-preco" class="input" type="number" min="0" step="0.01" placeholder="0,00" /></div>
+    <div class="form-group"><label>URL da Imagem</label><input id="mp-img" class="input" type="url" placeholder="https://..." /></div>
+    <label class="toggle-label form-group" style="margin-bottom:16px">
+      <input type="checkbox" id="mp-disponivel" checked />
+      <span class="toggle-track"></span>
+      Disponível para venda
+    </label>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="fecharModal('modal-produto')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarProduto()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: editar loja -->
+<div class="modal-overlay" id="modal-editar-loja" style="display:none">
+  <div class="modal-box">
+    <div class="modal-hd"><h3>Editar Loja</h3><button class="btn-icon" onclick="fecharModal('modal-editar-loja')">✕</button></div>
+    <div class="form-group"><label>Nome da banca *</label><input id="el-nome" class="input" type="text" placeholder="Ex: Hot Dog do João" /></div>
+    <div class="form-group"><label>Tipo de comida / Descrição</label><input id="el-desc" class="input" type="text" placeholder="Ex: Lanches, Comida árabe, Açaí..." /></div>
+    <div class="form-group"><label>URL da Foto (opcional)</label><input id="el-foto" class="input" type="url" placeholder="https://..." /></div>
+    <div class="form-group">
+      <label>Localização</label>
+      <button class="btn btn-outline btn-full" onclick="atualizarLocalizacaoVendedor()" style="justify-content:flex-start;gap:8px">
+        📍 Atualizar localização GPS
+      </button>
+      <p style="font-size:11px;color:#6b7280;margin-top:5px">Clique para salvar sua posição GPS atual como localização da banca.</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="fecharModal('modal-editar-loja')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-loja" onclick="salvarEdicaoLoja()">Salvar alterações</button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<main class="main-content">
+
+  <!-- ══ HOME ══ -->
+  <section id="page-home" class="page">
+    <div class="hero-wrap">
+      <div class="hero-left">
+        <span class="hero-tag">🌮 Comida rápida, próxima de você</span>
+        <h1 class="hero-title">Encontre comida de rua <span class="text-primary">perto de você</span></h1>
+        <p class="hero-sub">Descubra ambulantes próximos, veja o cardápio digital e pague via Mercado Pago. Sem delivery — você retira no local!</p>
+        <div class="hero-btns">
+          <button class="btn btn-primary btn-lg" onclick="navigate('auth')">Começar agora →</button>
+          <button class="btn btn-outline btn-lg" onclick="navigate('auth')">Entrar</button>
+        </div>
+        <div class="hero-trust">
+          <div class="trust-item"><span class="trust-num">200+</span><span class="trust-lbl">Ambulantes</span></div>
+          <div class="trust-div"></div>
+          <div class="trust-item"><span class="trust-num">4.9★</span><span class="trust-lbl">Avaliação</span></div>
+          <div class="trust-div"></div>
+          <div class="trust-item"><span class="trust-num">MP</span><span class="trust-lbl">Pagamento</span></div>
+        </div>
+      </div>
+      <div class="hero-right">
+        <div class="hero-phone-mock">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <div class="ps-header">
+              <div class="ps-logo">UF</div>
+              <div style="flex:1"><div class="ps-title">Ambulantes perto</div><div class="ps-sub">São Paulo, SP</div></div>
+            </div>
+            <div class="ps-card"><div class="ps-card-img">🌭</div><div class="ps-card-info"><b>Hot Dog do Zé</b><p>300m • Online</p></div><div class="ps-price">R$12</div></div>
+            <div class="ps-card ps-card-active"><div class="ps-card-img">🥗</div><div class="ps-card-info"><b>Açaí da Mari</b><p>150m • Online</p></div><div class="ps-price">R$15</div></div>
+            <div class="ps-card"><div class="ps-card-img">🌮</div><div class="ps-card-info"><b>Tacos do Pedro</b><p>500m • Online</p></div><div class="ps-price">R$18</div></div>
+            <div class="ps-fab">📍</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="steps-section">
+      <h2 class="steps-title">Como funciona</h2>
+      <div class="steps-grid">
+        <div class="step-card"><div class="step-num">1</div><div class="step-icon">📍</div><h3>Veja no mapa</h3><p>Descubra ambulantes próximos em tempo real</p></div>
+        <div class="step-card"><div class="step-num">2</div><div class="step-icon">🛒</div><h3>Monte seu pedido</h3><p>Adicione itens ao carrinho direto do cardápio</p></div>
+        <div class="step-card"><div class="step-num">3</div><div class="step-icon">💳</div><h3>Pague pelo app</h3><p>Pagamento seguro via Mercado Pago</p></div>
+        <div class="step-card"><div class="step-num">4</div><div class="step-icon">✅</div><h3>Retire no local</h3><p>Quando pronto, vá buscar sua comida</p></div>
+      </div>
+    </div>
+    <div class="cta-section">
+      <h2>Você também vende comida na rua?</h2>
+      <p>Cadastre sua banca grátis e comece a receber pedidos digitais hoje mesmo.</p>
+      <button class="btn btn-primary btn-lg" onclick="navigate('auth')">Cadastrar minha banca</button>
+    </div>
+  </section>
+
+  <!-- ══ AUTH ══ -->
+  <section id="page-auth" class="page" style="display:none">
+    <div class="auth-wrap">
+      <div class="auth-brand" onclick="navigate('home')">
+        <div class="logo-sq">U</div><span class="logo-text">UrbanFood</span>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Entrar</button>
+        <button class="auth-tab" id="tab-cad" onclick="switchTab('cadastro')">Criar conta</button>
+      </div>
+      <!-- Login -->
+      <div id="form-login" class="auth-form">
+        <div class="form-group"><label>Email</label><input id="l-email" class="input" type="email" placeholder="seu@email.com" /></div>
+        <div class="form-group">
+          <label>Senha</label>
+          <div class="inp-wrap">
+            <input id="l-senha" class="input" type="password" placeholder="••••••••" />
+            <button class="inp-eye" onclick="togglePwd('l-senha',this)" type="button">👁</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-full" id="btn-login" onclick="fazerLogin()">Entrar na conta</button>
+        <div class="divider"><span>ou</span></div>
+        <button class="btn btn-outline btn-full btn-google" onclick="loginGoogle()">
+          <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="18" height="18" alt="G" />
+          Continuar com Google
+        </button>
+        <p class="auth-foot">Não tem conta? <button class="lnk" onclick="switchTab('cadastro')">Criar grátis</button></p>
+      </div>
+      <!-- Cadastro -->
+      <div id="form-cadastro" class="auth-form" style="display:none">
+        <div class="form-group"><label>Seu nome</label><input id="c-nome" class="input" type="text" placeholder="Nome completo" /></div>
+        <div class="form-group"><label>Email</label><input id="c-email" class="input" type="email" placeholder="seu@email.com" /></div>
+        <div class="form-group">
+          <label>Senha</label>
+          <div class="inp-wrap">
+            <input id="c-senha" class="input" type="password" placeholder="Mínimo 6 caracteres" />
+            <button class="inp-eye" onclick="togglePwd('c-senha',this)" type="button">👁</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-full" id="btn-cad" onclick="fazerCadastro()">Criar minha conta</button>
+        <p class="auth-foot">Já tem conta? <button class="lnk" onclick="switchTab('login')">Entrar</button></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ DASHBOARD CLIENTE ══ -->
+  <section id="page-dashboard" class="page" style="display:none">
+    <div class="page-cnt">
+      <div class="dash-header">
+        <div>
+          <div class="location-row">
+            <span class="loc-icon">📍</span>
+            <span id="dash-location" class="loc-text">Detectando localização...</span>
+            <button class="lnk small" onclick="refreshUserLocation()">Atualizar</button>
+          </div>
+          <h1 class="page-title">Ambulantes próximos</h1>
+        </div>
+        <button class="btn-mode-switch" onclick="switchMode()" id="btn-mode-switch" style="display:none">
+          🏪 Modo Vendedor
+        </button>
+      </div>
+
+      <div class="search-bar">
+        <div class="search-inp-wrap">
+          <span class="search-ico">🔍</span>
+          <input id="dash-search" class="input search-inp" type="search" placeholder="Buscar por nome, comida..." oninput="filtrarVendedores()" />
+        </div>
+        <div class="filter-chips" id="filter-chips">
+          <button class="chip active" onclick="filtrarPor('todos',this)">Todos</button>
+          <button class="chip" onclick="filtrarPor('online',this)">Online agora</button>
+          <button class="chip" onclick="filtrarPor('proximo',this)">Mais próximos</button>
+        </div>
+      </div>
+
+      <!-- Mapa Leaflet -->
+      <div id="leaflet-map" class="leaflet-map-container card"></div>
+
+      <!-- Aviso de localização negada -->
+      <div id="geo-denied-banner" class="geo-denied-banner" style="display:none">
+        <span>📍</span>
+        <span>É necessário permitir acesso à localização para utilizar o Urban Food.</span>
+        <button class="btn btn-primary btn-sm" onclick="refreshUserLocation()">Permitir localização</button>
+      </div>
+
+      <div class="section-hd">
+        <h2 class="sec-title">Disponíveis agora</h2>
+        <span id="vendor-count" class="count-badge"></span>
+      </div>
+      <div id="vendors-grid" class="vendors-grid"></div>
+    </div>
+  </section>
+
+  <!-- ══ CARDÁPIO DO VENDEDOR ══ -->
+  <section id="page-vendedor" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('dashboard')">← Voltar aos ambulantes</button>
+      <div id="vend-header"></div>
+
+      <!-- Bloqueio por distância -->
+      <div id="geo-block" class="geo-block" style="display:none">
+        <div class="geo-block-inner">
+          <div class="geo-block-icon">📍</div>
+          <h3 class="geo-block-title">Você está longe demais</h3>
+          <p class="geo-block-msg">Você precisa estar a até 50 metros deste vendedor para visualizar o cardápio e realizar pedidos.</p>
+          <p id="geo-block-dist" class="geo-block-dist"></p>
+          <button class="btn btn-outline" onclick="checkGeoAndLoad()">↺ Verificar novamente</button>
+        </div>
+      </div>
+
+      <!-- Conteúdo do cardápio -->
+      <div id="vend-content">
+        <div class="section-hd">
+          <h2 class="sec-title">Cardápio</h2>
+          <span id="prod-count" class="count-badge"></span>
+        </div>
+        <div id="vend-produtos"></div>
+      </div>
+    </div>
+    <div id="cart-fab" class="cart-fab" style="display:none" onclick="navigate('carrinho')">
+      🛒 Ver carrinho (<span id="cart-fab-count">0</span>)
+    </div>
+  </section>
+
+  <!-- ══ CARRINHO ══ -->
+  <section id="page-carrinho" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('dashboard')">← Continuar comprando</button>
+      <div class="page-hd">
+        <h1 class="page-title">Meu Carrinho</h1>
+        <p class="page-sub">Revise os itens antes de finalizar</p>
+      </div>
+      <div id="cart-layout"></div>
+    </div>
+  </section>
+
+  <!-- ══ CHECKOUT ══ -->
+  <section id="page-checkout" class="page" style="display:none">
+    <div class="page-cnt narrow">
+      <button class="btn-back" onclick="navigate('carrinho')">← Voltar ao carrinho</button>
+      <h1 class="page-title tc">Pagamento</h1>
+      <div id="checkout-body"></div>
+    </div>
+  </section>
+
+  <!-- ══ PEDIDOS CLIENTE ══ -->
+  <section id="page-pedidos" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('dashboard')">← Voltar</button>
+      <div class="page-hd-row">
+        <div>
+          <h1 class="page-title">Meus Pedidos</h1>
+          <p class="page-sub">Acompanhe o status em tempo real</p>
+        </div>
+        <button class="btn btn-outline" onclick="loadPedidos()">↺ Atualizar</button>
+      </div>
+      <div class="status-tabs" id="status-tabs">
+        <button class="stab active" data-filter="todos" onclick="filterPedidos('todos',this)">Todos</button>
+        <button class="stab" data-filter="pendente" onclick="filterPedidos('pendente',this)">Pendentes</button>
+        <button class="stab" data-filter="preparando" onclick="filterPedidos('preparando',this)">Preparando</button>
+        <button class="stab" data-filter="concluido" onclick="filterPedidos('concluido',this)">Concluídos</button>
+      </div>
+      <div id="pedidos-list"></div>
+    </div>
+  </section>
+
+  <!-- ══ ONBOARDING VENDEDOR ══ -->
+  <section id="page-ativar-vendedor" class="page" style="display:none">
+    <div class="page-cnt narrow">
+      <button class="btn-back" onclick="navigate('dashboard')">← Voltar</button>
+      <div class="onboard-card">
+        <div class="onboard-icon">🏪</div>
+        <h2 class="onboard-title">Ative seu modo vendedor</h2>
+        <p class="onboard-sub">Configure sua banca e comece a receber pedidos digitais. É gratuito! Sua localização atual será salva para que clientes próximos possam te encontrar.</p>
+        <div class="form-group"><label>Nome da sua banca *</label><input id="ov-nome" class="input" type="text" placeholder="Ex: Hot Dog do João" /></div>
+        <div class="form-group"><label>Tipo de comida</label><input id="ov-desc" class="input" type="text" placeholder="Ex: Lanches, Comida árabe, Açaí..." /></div>
+        <div class="form-group"><label>URL da Foto (opcional)</label><input id="ov-foto" class="input" type="url" placeholder="https://..." /></div>
+        <button class="btn btn-primary btn-full" id="btn-ov" onclick="ativarVendedor()">Criar minha banca →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ DASHBOARD VENDEDOR ══ -->
+  <section id="page-vendedor-dashboard" class="page" style="display:none">
+    <div class="page-cnt">
+      <div class="page-hd-row">
+        <div>
+          <h1 class="page-title">Minha Banca</h1>
+          <p class="page-sub" id="vd-banca-nome"></p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn btn-outline btn-sm" onclick="loadVendedorDashboard()" title="Atualizar">↺</button>
+          <button class="btn btn-outline btn-sm" onclick="abrirEditarLoja()">✏️ Editar loja</button>
+          <button class="btn btn-outline btn-sm" onclick="excluirLoja()" style="color:#ef4444;border-color:#fecaca">🗑 Excluir loja</button>
+          <button class="btn-mode-switch client-mode" onclick="switchMode()">👤 Modo Cliente</button>
+        </div>
+      </div>
+      <div id="vd-status-row"></div>
+      <div id="vd-stats" class="stats-grid"></div>
+      <div class="nav-cards-grid">
+        <button class="nav-card" onclick="navigate('vendedor-pedidos')">
+          <div class="nc-icon orange">📦</div>
+          <div><p class="nc-title">Pedidos</p><p class="nc-sub">Gerencie pedidos recebidos</p></div>
+          <span class="nc-arrow">›</span>
+        </button>
+        <button class="nav-card" onclick="navigate('vendedor-produtos')">
+          <div class="nc-icon blue">🍽</div>
+          <div><p class="nc-title">Produtos</p><p class="nc-sub">Gerenciar cardápio</p></div>
+          <span class="nc-arrow">›</span>
+        </button>
+        <button class="nav-card" onclick="navigate('vendedor-relatorios')">
+          <div class="nc-icon green">📊</div>
+          <div><p class="nc-title">Relatórios</p><p class="nc-sub">Análises de vendas</p></div>
+          <span class="nc-arrow">›</span>
+        </button>
+      </div>
+      <div class="card">
+        <div class="card-hd-row">
+          <h3 class="card-title">Pedidos do Dia</h3>
+          <button class="lnk small orange" onclick="navigate('vendedor-pedidos')">Ver todos →</button>
+        </div>
+        <div id="vd-pedidos-hoje"></div>
+      </div>
+
+      <!-- Zona de perigo -->
+      <div class="danger-zone">
+        <p class="danger-zone-title">⚠️ Zona de perigo</p>
+        <button class="btn btn-outline btn-sm" onclick="excluirConta()" style="color:#ef4444;border-color:#fecaca;width:100%">
+          ❌ Excluir minha conta e todos os dados
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ VENDEDOR: PRODUTOS ══ -->
+  <section id="page-vendedor-produtos" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('vendedor-dashboard')">← Dashboard</button>
+      <div class="page-hd-row">
+        <div>
+          <h1 class="page-title">Cardápio</h1>
+          <p class="page-sub">Gerencie os produtos da sua banca</p>
+        </div>
+        <button class="btn btn-primary" onclick="abrirModalProduto(null)">+ Adicionar</button>
+      </div>
+      <div id="vp-grid" class="prod-admin-grid"></div>
+    </div>
+  </section>
+
+  <!-- ══ VENDEDOR: PEDIDOS ══ -->
+  <section id="page-vendedor-pedidos" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('vendedor-dashboard')">← Dashboard</button>
+      <div class="page-hd-row">
+        <div>
+          <h1 class="page-title">Pedidos Recebidos</h1>
+          <p class="page-sub">Aceite, recuse ou atualize os pedidos</p>
+        </div>
+        <button class="btn btn-outline" onclick="loadVendedorPedidos()">↺ Atualizar</button>
+      </div>
+      <div class="status-tabs">
+        <button class="stab active" data-filter="todos" onclick="filterVPedidos('todos',this)">Todos</button>
+        <button class="stab" data-filter="pago" onclick="filterVPedidos('pago',this)">Pagos</button>
+        <button class="stab" data-filter="aceito" onclick="filterVPedidos('aceito',this)">Aceitos</button>
+        <button class="stab" data-filter="preparando" onclick="filterVPedidos('preparando',this)">Preparando</button>
+        <button class="stab" data-filter="concluido" onclick="filterVPedidos('concluido',this)">Concluídos</button>
+      </div>
+      <div id="vped-list"></div>
+    </div>
+  </section>
+
+  <!-- ══ VENDEDOR: RELATÓRIOS ══ -->
+  <section id="page-vendedor-relatorios" class="page" style="display:none">
+    <div class="page-cnt">
+      <button class="btn-back" onclick="navigate('vendedor-dashboard')">← Dashboard</button>
+      <div class="page-hd-row">
+        <h1 class="page-title">Relatórios</h1>
+        <select class="input" id="rel-periodo" style="width:auto" onchange="loadVendedorRelatorios()">
+          <option value="7">Últimos 7 dias</option>
+          <option value="30">Últimos 30 dias</option>
+        </select>
+      </div>
+      <div id="rel-stats" class="stats-grid" style="margin-bottom:1.25rem"></div>
+      <div class="card" style="margin-bottom:1rem">
+        <h3 class="card-title">Faturamento por Dia (R$)</h3>
+        <canvas id="chart-fat" height="90"></canvas>
+      </div>
+      <div class="card">
+        <h3 class="card-title">Pedidos por Dia</h3>
+        <canvas id="chart-ped" height="90"></canvas>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>

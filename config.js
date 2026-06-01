@@ -1,0 +1,4 @@
+window.UF_CONFIG = {
+  SUPABASE_URL: 'https://thwnbtxdivztstcqvxsc.supabase.co',
+  SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRod25idHhkaXZ6dHN0Y3F2eHNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyNTY4NTMsImV4cCI6MjA5MjgzMjg1M30.pmUqYrnqCvOc1hYoab3il1bh4K3iygqAQvUNHSVU9hk'
+};
